@@ -4,6 +4,7 @@
 
 === 1.0.38 ===
 * Added window focusing function (contribution by Jason A. Donenfeld).
+* Fixed VST3 embedded window geometry for MacOS (contributed by lltwist @ github).
 * Updated build scripts.
 
 === 1.0.37 ===
