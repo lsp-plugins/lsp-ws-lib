@@ -129,19 +129,25 @@ namespace lsp
                 if (pEstimation == NULL)
                     return STATUS_NO_MEM;
 
-                // In hosted mode (plugin) NSApp is owned by the host. Install
-                // a single 60 Hz NSTimer into the host's NSRunLoop that drives
-                // do_main_iteration() for every registered window.
-                // In standalone mode CocoaDisplay::main() runs its own loop, so
-                // no timer is needed.
-                if (!standaloneApp)
+                // Install a single 60 Hz NSTimer that redraws every registered window.
+                // In hosted mode (plugin) NSApp is owned by the host and the timer is
+                // the only thing that drives us. NSRunLoopCommonModes, not the default
+                // mode: during a live window resize (or menu tracking) the run loop
+                // switches to an event tracking mode where default-mode timers do not
+                // fire, and the UI would stop redrawing for the whole drag.
+                // In standalone mode CocoaDisplay::main() drives the default mode, but
+                // a live resize of our own window runs AppKit's tracking loop inside
+                // [NSApp sendEvent:] and main() is blocked until the mouse is released.
+                // So the timer is installed for the event tracking mode only.
                 {
                     LSPDisplayTimerProxy *proxy = [[LSPDisplayTimerProxy alloc] initWithDisplay:this];
-                    NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:(1.0/60.0)
+                    NSTimer *timer = [NSTimer timerWithTimeInterval:(1.0/60.0)
                                               target:proxy
                                               selector:@selector(tick:)
                                               userInfo:nil
                                               repeats:YES];
+                    [[NSRunLoop currentRunLoop] addTimer:timer
+                        forMode:(standaloneApp) ? NSEventTrackingRunLoopMode : NSRunLoopCommonModes];
                     pIterationTimer      = (void *) timer;   // owned by run loop
                     pIterationTimerProxy = (void *) proxy;   // owned by us
                 }
@@ -151,16 +157,10 @@ namespace lsp
 
             void CocoaDisplay::tick_redraw()
             {
+                // Never pump events from here: in standalone mode the timer fires
+                // inside AppKit's own tracking loop, which owns the event queue.
                 @autoreleasepool {
-                    do_main_iteration(system::get_time_millis());
-                    for (size_t i = 0, n = vWindows.size(); i < n; ++i)
-                    {
-                        CocoaWindow * const wnd = vWindows.uget(i);
-                        if (wnd == NULL || wnd->pCocoaView == nil)
-                            continue;
-                        if (wnd->pCocoaView.needsRedrawing)
-                            [wnd->pCocoaView setNeedsDisplay:YES];
-                    }
+                    process_iteration(system::get_time_millis());
                 }
             }
 
@@ -245,23 +245,35 @@ namespace lsp
                         }
                     }
 
-                    // Handle internal tasks
-                    status_t result = process_pending_tasks(ts);
-
-                #ifdef USE_LIBFREETYPE
-                    sFontManager.gc();
-                #endif
-                    
-                    // Redraw windows if they are invalidated
-                    for (size_t i=0, n=vWindows.size(); i<n; ++i)
-                    {
-                        CocoaWindow * const wnd = vWindows.uget(i);
-                        if (wnd != NULL)
-                            wnd->redraw();
-                    }
-
-                    return result;
+                    return process_iteration(ts);
                 }
+            }
+
+            status_t CocoaDisplay::process_iteration(timestamp_t ts)
+            {
+                // Handle internal tasks
+                status_t result = process_pending_tasks(ts);
+
+            #ifdef USE_LIBFREETYPE
+                sFontManager.gc();
+            #endif
+
+                // Redraw windows if they are invalidated
+                for (size_t i=0, n=vWindows.size(); i<n; ++i)
+                {
+                    CocoaWindow * const wnd = vWindows.uget(i);
+                    if (wnd == NULL)
+                        continue;
+                    wnd->redraw();
+
+                    // Present the frame the view has received via ForceExpose. This
+                    // must be done for both hosted and standalone modes: without it
+                    // the standalone view is never marked dirty and stays black.
+                    if ((wnd->pCocoaView != nil) && (wnd->pCocoaView.needsRedrawing))
+                        [wnd->pCocoaView setNeedsDisplay:YES];
+                }
+
+                return result;
             }
 
             bool CocoaDisplay::r3d_backend_supported(const r3d::backend_metadata_t *meta)

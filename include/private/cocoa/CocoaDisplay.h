@@ -62,7 +62,7 @@ namespace lsp
                     lltl::parray<CocoaWindow>   vWindows;                   // All registered windows
                     lltl::parray<CocoaWindow>   vGrab[__GRAB_TOTAL];        // Windows currently grabbing events, per group
                     void                       *pGrabMonitor;               // NSEvent local monitor token (id), nil when no grabs
-                    void                       *pIterationTimer;            // NSTimer * driving do_main_iteration in hosted mode
+                    void                       *pIterationTimer;            // NSTimer * driving redraws from the run loop (see init())
                     void                       *pIterationTimerProxy;       // LSPDisplayTimerProxy * (target proxy with raw back-pointer)
                     size_t                      lastMouseButton;
                     CocoaWindow                *pDragTarget;     // window that received mouseDown until matching mouseUp
@@ -76,6 +76,7 @@ namespace lsp
                     virtual bool                r3d_backend_supported(const r3d::backend_metadata_t *meta) override;
                     void                        get_enviroment_frame_sizes();
                     status_t                    do_main_iteration(timestamp_t ts);
+                    status_t                    process_iteration(timestamp_t ts);
                     CocoaWindow                *find_window(const nswindow_t & wnd);
                     void                        install_grab_monitor();
                     void                        uninstall_grab_monitor();
