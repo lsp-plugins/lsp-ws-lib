@@ -6,6 +6,7 @@
 * Added window focusing function (contribution by Jason A. Donenfeld).
 * Fixed VST3 embedded window geometry for MacOS (contributed by lltwist @ github).
 * Updated build scripts.
+* Updated module versions in dependencies.
 
 === 1.0.37 ===
 * Updated build scripts.
