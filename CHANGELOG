@@ -3,7 +3,8 @@
 *******************************************************************************
 
 === 1.0.39 ===
-* Fixed crash under X11 when OpenGL context remains bound to the destroyed pop-up window.
+* Fixed crash under X11 when OpenGL context remains bound to the destroyed
+  pop-up window (contributed by herrderkekse @ github).
 
 
 === 1.0.38 ===

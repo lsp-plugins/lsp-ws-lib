@@ -270,12 +270,12 @@ namespace lsp
                 while ((surface = poll()) != NULL)
                 {
                     // Remove context from the queue and release it on the end of loop
-                    lsp_finally
-                    {
-                        sLock.lock();
-                        surface->end_render();
-                        sLock.unlock();
-
+                    lsp_finally {
+                        {
+                            sLock.lock();
+                            lsp_finally { sLock.unlock(); };
+                            surface->end_render();
+                        }
                         safe_release(surface);
                     };
 
@@ -284,7 +284,7 @@ namespace lsp
                     if (res != STATUS_OK)
                         continue;
 
-                    // Notify context about start of the rendering
+                    // Release resources after the rendering
                     lsp_finally {
                         sBatch.clear();
                         sAllocator.perform_gc();

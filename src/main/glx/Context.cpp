@@ -244,10 +244,10 @@ namespace lsp
 
             Context::~Context()
             {
+                if (pDrawable != NULL)
+                    lsp_error("Non-NULL drawable, need to explicitly call deactivate() before destructing context");
                 if (hContext != NULL)
                     lsp_error("Non-NULL context, need to explicitly call destroy() before destructing context");
-                if (pDrawable != NULL)
-                    lsp_error("Non-NULL drawable, need to explicitly call destroy() before destructing context");
 
                 lsp_gl_trace("Destroyed GLX context ptr=%p", this);
             }
@@ -291,7 +291,7 @@ namespace lsp
                     return STATUS_BAD_STATE;
 
                 // Check if we need to re-bind context
-                x11::X11Drawable * x11drawable = static_cast<x11::X11Drawable *>(drawable);
+                x11::X11Drawable * const x11drawable = static_cast<x11::X11Drawable *>(drawable);
                 const ::Window window = x11drawable->x11window();
                 if (window == None)
                     return STATUS_INVALID_UID;
@@ -425,7 +425,7 @@ namespace lsp
 
                 // Otherwise resolve shader parameter by name
                 const size_t index = size_t(program);
-                program_t *prog = vPrograms.get(index);
+                program_t * const prog = vPrograms.get(index);
                 if (prog == NULL)
                     return -STATUS_BAD_STATE;
 
@@ -467,11 +467,13 @@ namespace lsp
                     if (success)
                         return false;
 
-                    char *log = new char[MESSAGE_SIZE];
-                    lsp_finally {
-                        if (log != NULL)
-                            delete[] log;
-                    };
+                    char * const log = new char[MESSAGE_SIZE];
+                    if (log == NULL)
+                    {
+                        lsp_error("Not enough memory to display OpenGL error");
+                        return true;
+                    }
+                    lsp_finally { delete[] log; };
 
                     pVtbl->glGetShaderInfoLog(id, MESSAGE_SIZE, NULL, log);
                     lsp_error("OpenGL error while performing operation '%s':\n%s", context, log);
@@ -483,11 +485,13 @@ namespace lsp
                     if (success)
                         return false;
 
-                    char *log = new char[MESSAGE_SIZE];
-                    lsp_finally {
-                        if (log != NULL)
-                            delete[] log;
-                    };
+                    char * const log = new char[MESSAGE_SIZE];
+                    if (log == NULL)
+                    {
+                        lsp_error("Not enough memory to display OpenGL error");
+                        return true;
+                    }
+                    lsp_finally { delete[] log; };
 
                     pVtbl->glGetProgramInfoLog(id, MESSAGE_SIZE, NULL, log);
                     lsp_error("OpenGL error while performing operation '%s':\n%s", context, log);
@@ -534,7 +538,7 @@ namespace lsp
                 }
 
                 // Obtain source code for shaders
-                const char *vertex  = vertex_shader(program);
+                const char * const vertex  = vertex_shader(program);
                 if (vertex == NULL)
                 {
                     lsp_error("Vertex shader not defined for program id=%d", int(index));
@@ -544,7 +548,7 @@ namespace lsp
                 if (!make_shader(vertex_code, vertex))
                     return STATUS_NO_MEM;
 
-                const char *fragment= fragment_shader(program);
+                const char * const fragment= fragment_shader(program);
                 if (fragment == NULL)
                 {
                     lsp_error("Fragment shader not defined for program id=%d", int(index));
