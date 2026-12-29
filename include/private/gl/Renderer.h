@@ -91,7 +91,7 @@ namespace lsp
                     status_t                setup_context(SurfaceContext *surface);
                     status_t                run();
                     void                    do_destroy();
-                    SurfaceContext         *poll();
+                    ssize_t                 poll(SurfaceContext **dst, size_t count);
                     status_t                render_batch(SurfaceContext *surface);
 
                 protected: // Drawing

@@ -179,15 +179,16 @@ namespace lsp
 
                 public:
                     /**
-                     * Activate context
+                     * Activate context. If context has been previously set up, the
+                     * previous state of context is being deactivated.
+                     *
                      * @param drawable the drawable object to set up the context
                      * @return status of operation
                      */
                     virtual status_t activate(ws::IDrawable * drawable);
 
                     /**
-                     * Deactivate context
-                     * @param
+                     * Deactivate context if it is active
                      */
                     virtual void deactivate();
 

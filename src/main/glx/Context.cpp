@@ -326,7 +326,7 @@ namespace lsp
                     return;
 
                 ::glXMakeContextCurrent(pDisplay, None, None, NULL);
-                ::XSync(pDisplay, False);
+                ::XFlush(pDisplay);
                 gl::safe_release(pDrawable);
             }
 
