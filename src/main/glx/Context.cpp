@@ -254,8 +254,8 @@ namespace lsp
 
             void Context::destroy()
             {
-                // Ensure that context is active
-                if (pDrawable != NULL)
+                // Ensure that context is present, the drawable is already unbound after the rendering
+                if (hContext != NULL)
                 {
                     // Call parent class for destroy
                     IContext::destroy();
@@ -314,6 +314,20 @@ namespace lsp
                 }
 
                 return STATUS_OK;
+            }
+
+            void Context::deactivate()
+            {
+                gl::IContext::deactivate();
+
+                // Unbind the drawable: the window can be destroyed at any moment after the rendering
+                // is complete, the context should not stay bound to the destroyed window
+                if (pDrawable == NULL)
+                    return;
+
+                ::glXMakeContextCurrent(pDisplay, None, None, NULL);
+                ::XSync(pDisplay, False);
+                gl::safe_release(pDrawable);
             }
 
             size_t Context::width() const

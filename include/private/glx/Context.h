@@ -103,6 +103,7 @@ namespace lsp
 
                 public:
                     virtual status_t    activate(ws::IDrawable * drawable) override;
+                    virtual void        deactivate() override;
                     virtual status_t    program(size_t *id, gl::program_t program) override;
                     virtual GLint       attribute_location(gl::program_t program, gl::attribute_t attribute) override;
                     virtual uint32_t    multisample() const override;

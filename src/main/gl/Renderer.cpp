@@ -287,9 +287,9 @@ namespace lsp
                     // Notify context about start of the rendering
                     lsp_finally {
                         sBatch.clear();
-                        pGLContext->deactivate();
                         sAllocator.perform_gc();
                         sTextAllocator.clear();
+                        pGLContext->deactivate();
                     };
 
                     // Process each action in the list
