@@ -150,30 +150,27 @@ namespace lsp
                 return self->run();
             }
 
-            SurfaceContext *Renderer::poll()
+            ssize_t Renderer::poll(SurfaceContext **dst, size_t count)
             {
                 sLock.lock();
                 lsp_finally { sLock.unlock(); };
 
                 // Wait until new event occurs
-                while (true)
+                while (!sThread.cancelled())
                 {
-                    if (sThread.cancelled())
-                        return NULL;
-
-                    SurfaceContext * surface = sQueue.shift(); // Already acquired by queue
-                    if (surface != NULL)
+                    const size_t avail = sQueue.size();
+                    if (avail > 0)
                     {
-                        sViewport.nLeft     = 0;
-                        sViewport.nTop      = 0;
-                        sViewport.nWidth    = surface->width();
-                        sViewport.nHeight   = surface->height();
-
-                        return surface;
+                        count               = lsp_min(count, avail);
+                        memcpy(dst, sQueue.array(), count * sizeof(SurfaceContext *));
+                        sQueue.remove_n(0, count);
+                        return ssize_t(count);
                     }
 
                     sLock.wait();
                 }
+
+                return -STATUS_CLOSED;
             }
 
             status_t Renderer::queue_draw(SurfaceContext * surface)
@@ -258,56 +255,74 @@ namespace lsp
                     return STATUS_SKIP;
 
                 // Activate OpenGL context
-                return pGLContext->activate(surface->drawable());
+                status_t res = pGLContext->activate(surface->drawable());
+                if (res == STATUS_OK)
+                {
+                    sViewport.nLeft     = 0;
+                    sViewport.nTop      = 0;
+                    sViewport.nWidth    = surface->width();
+                    sViewport.nHeight   = surface->height();
+                }
+
+                return res;
             }
 
             status_t Renderer::run()
             {
-                SurfaceContext * surface = NULL;
-                status_t res;
+                constexpr size_t poll_size  = 0x20;
+
+                ssize_t count;
+                SurfaceContext * surfaces[poll_size];
 
                 // Do a loop while there are jobs to do
-                while ((surface = poll()) != NULL)
+                while ((count = poll(surfaces, poll_size)) >= 0)
                 {
-                    // Remove context from the queue and release it on the end of loop
-                    lsp_finally
+                    // Deactivate context once batch rendering is finished
+                    lsp_finally { pGLContext->deactivate(); };
+
+                    for (ssize_t i=0; i<count; ++i)
                     {
-                        sLock.lock();
-                        surface->end_render();
-                        sLock.unlock();
+                        SurfaceContext * surface = surfaces[i];
 
-                        safe_release(surface);
-                    };
+                        // Remove context from the queue and release it on the end of loop
+                        lsp_finally {
+                            {
+                                sLock.lock();
+                                lsp_finally { sLock.unlock(); };
+                                surface->end_render();
+                            }
+                            safe_release(surface);
+                        };
 
-                    // Set up OpenGL context for drawing
-                    res = setup_context(surface);
-                    if (res != STATUS_OK)
-                        continue;
+                        // Set up OpenGL context for drawing
+                        status_t res = setup_context(surface);
+                        if (res != STATUS_OK)
+                            continue;
 
-                    // Notify context about start of the rendering
-                    lsp_finally {
-                        sBatch.clear();
-                        pGLContext->deactivate();
-                        sAllocator.perform_gc();
-                        sTextAllocator.clear();
-                    };
+                        // Release resources after the rendering
+                        lsp_finally {
+                            sBatch.clear();
+                            sAllocator.perform_gc();
+                            sTextAllocator.clear();
+                        };
 
-                    // Process each action in the list
-                    res         = STATUS_OK;
-                    for (const gl::actions::action_t * action = surface->current_action();
-                        action != NULL;
-                        action = surface->next_action())
-                    {
-                        if ((res = process(surface, *action)) != STATUS_OK)
-                            break;
+                        // Process each action in the list
+                        res         = STATUS_OK;
+                        for (const gl::actions::action_t * action = surface->current_action();
+                            action != NULL;
+                            action = surface->next_action())
+                        {
+                            if ((res = process(surface, *action)) != STATUS_OK)
+                                break;
+                        }
+
+                        // Execute batch
+                        if (res == STATUS_OK)
+                            res = render_batch(surface);
+
+                        if (res != STATUS_OK)
+                            lsp_trace("Render failed with error code=%d", int(res));
                     }
-
-                    // Execute batch
-                    if (res == STATUS_OK)
-                        res = render_batch(surface);
-
-                    if (res != STATUS_OK)
-                        lsp_trace("Render failed with error code=%d", int(res));
                 }
 
                 // Flush queue
